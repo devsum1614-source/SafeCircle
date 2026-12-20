@@ -141,6 +141,10 @@
 
             <div class="sos-options">
               <label class="toggle">
+                <input type="checkbox" id="opt-instant" checked />
+                <span>⚡ Instant 1-Tap</span>
+              </label>
+              <label class="toggle">
                 <input type="checkbox" id="opt-autocall" checked />
                 <span>📞 Auto-Call Contact</span>
               </label>
@@ -184,6 +188,7 @@
             <form id="contact-form" class="grid-form">
               <input type="text" id="contact-name" placeholder="Name (e.g. Mom)" required />
               <input type="tel" id="contact-phone" placeholder="Phone (+91...)" required />
+              <input type="email" id="contact-email" placeholder="Email (optional, for instant alert)" />
               <input type="text" id="contact-rel" placeholder="Relation (Mom, Friend)" />
               <button type="submit" class="btn btn-primary">+ Add Contact</button>
             </form>

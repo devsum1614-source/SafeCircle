@@ -11,10 +11,12 @@ import hmac
 import json
 import os
 import secrets
+import smtplib
 import socket
 import sqlite3
 import threading
 from datetime import datetime, timezone
+from email.message import EmailMessage
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlencode, urlparse
@@ -125,6 +127,37 @@ def send_twilio_sms_and_call(to_phone: str, user_name: str, lat: float, lng: flo
     return {"smsDelivered": sms_ok, "callPlaced": call_ok, "mode": "twilio"}
 
 
+def send_email_alert(to_email: str, user_name: str, lat: float, lng: float, track_url: str):
+    """Send free background email alert via SMTP (e.g. Gmail App Password) when configured."""
+    smtp_host = os.environ.get("SMTP_HOST", "smtp.gmail.com").strip()
+    smtp_port = int(os.environ.get("SMTP_PORT", "587"))
+    smtp_user = os.environ.get("SMTP_USER", "").strip()
+    smtp_pass = os.environ.get("SMTP_PASS", "").strip()
+    if not (to_email and smtp_user and smtp_pass):
+        return False
+    try:
+        maps_url = f"https://maps.google.com/?q={lat},{lng}"
+        msg = EmailMessage()
+        msg["Subject"] = f"🚨 SOS EMERGENCY from {user_name} — SafeCircle"
+        msg["From"] = smtp_user
+        msg["To"] = to_email
+        msg.set_content(
+            f"URGENT SOS ALERT!\n\n"
+            f"{user_name} triggered an emergency SOS on SafeCircle.\n\n"
+            f"Google Maps Location: {maps_url}\n"
+            f"Live Tracking Page: {track_url}\n\n"
+            f"Please call them immediately!"
+        )
+        with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as s:
+            s.starttls()
+            s.login(smtp_user, smtp_pass)
+            s.send_message(msg)
+        return True
+    except Exception as e:
+        print(f"[SMTP Email Error] {to_email}: {e}")
+        return False
+
+
 def get_db():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
@@ -152,6 +185,7 @@ def init_db():
             userId TEXT NOT NULL,
             name TEXT NOT NULL,
             phone TEXT NOT NULL,
+            email TEXT DEFAULT '',
             relationship TEXT DEFAULT 'Family',
             canCall INTEGER DEFAULT 1,
             canTrack INTEGER DEFAULT 1
@@ -192,6 +226,11 @@ def init_db():
         );
         """
     )
+    # Ensure email column exists on older SQLite databases
+    cols = [r["name"] for r in cur.execute("PRAGMA table_info(contacts)").fetchall()]
+    if "email" not in cols:
+        cur.execute("ALTER TABLE contacts ADD COLUMN email TEXT DEFAULT ''")
+
     # Remove old placeholder admin if present and ensure configured admin exists
     cur.execute("DELETE FROM users WHERE phone = '+919000000000' AND role = 'admin'")
     existing_admin = cur.execute("SELECT _id FROM users WHERE phone = ?", (ADMIN_PHONE,)).fetchone()
@@ -249,6 +288,33 @@ def make_handler(is_admin_port=False):
             self.end_headers()
             self.wfile.write(body)
 
+        def serve_track_page(self, inc_id):
+            html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SafeCircle Live SOS Tracker</title><link rel="stylesheet" href="/styles.css"></head>
+<body><div class="auth-shell"><div class="auth-card">
+<div class="brand-header"><div class="brand-badge">🚨</div><div><h1>Live SOS Tracker</h1><p class="muted">Auto-updates every 5s</p></div></div>
+<div id="track-box" class="stack"><p class="muted">Loading live location...</p></div>
+</div></div><script>
+async function refresh() {{
+  try {{
+    const r = await fetch('/api/track/{inc_id}');
+    const d = await r.json();
+    if (!r.ok) {{ document.getElementById('track-box').innerHTML = '<p class="error-text">Alert not found.</p>'; return; }}
+    const maps = 'https://maps.google.com/?q=' + d.location.lat + ',' + d.location.lng;
+    document.getElementById('track-box').innerHTML =
+      '<div class="item-card"><div><strong>' + (d.userName || 'SafeCircle User') + '</strong> <span class="pill ' + (d.status==='active'?'danger':'success') + '">' + d.status.toUpperCase() + '</span><div class="muted" style="margin-top:4px;">' + new Date(d.timestamp).toLocaleString() + '</div></div></div>' +
+      '<a class="btn btn-primary full" target="_blank" href="' + maps + '">📍 Open Live Location on Google Maps</a>' +
+      (d.userPhone ? '<a class="btn btn-success full" href="tel:' + encodeURIComponent(d.userPhone) + '">📞 Call ' + d.userName + ' Now</a>' : '');
+  }} catch(e) {{}}
+}}
+refresh(); setInterval(refresh, 5000);
+</script></body></html>""".encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(html)))
+            self.end_headers()
+            self.wfile.write(html)
+
         def read_json(self):
             length = int(self.headers.get("Content-Length", "0"))
             if length <= 0:
@@ -267,6 +333,9 @@ def make_handler(is_admin_port=False):
         def do_GET(self):
             path = urlparse(self.path).path
             if not path.startswith("/api/"):
+                if path.startswith("/track/"):
+                    inc_id = path.split("/")[2]
+                    return self.serve_track_page(inc_id)
                 if is_admin_port and path in ("/", "/index.html"):
                     self.path = "/admin.html"
                 elif path == "/admin":
@@ -281,6 +350,17 @@ def make_handler(is_admin_port=False):
                     "lanUrl": f"http://{lan}:{USER_PORT}",
                     "adminLanUrl": f"http://{lan}:{ADMIN_PORT}",
                 })
+
+            if path.startswith("/api/track/"):
+                inc_id = path.split("/")[3]
+                conn = get_db()
+                try:
+                    row = conn.execute("SELECT * FROM incidents WHERE _id = ?", (inc_id,)).fetchone()
+                    if not row:
+                        return self.send_json({"error": "Incident not found"}, 404)
+                    return self.send_json(row_to_incident(row))
+                finally:
+                    conn.close()
 
             user = self.current_user()
             if not user:
@@ -416,30 +496,37 @@ def make_handler(is_admin_port=False):
                         return self.send_json({"error": "Name and phone required"}, 400)
                     cid = make_id("cnt")
                     rel = body.get("relationship", "Family")
+                    email = body.get("email", "").strip()
                     conn.execute(
-                        "INSERT INTO contacts (_id, userId, name, phone, relationship, canCall, canTrack) VALUES (?,?,?,?,?,1,1)",
-                        (cid, user["id"], body["name"], body["phone"], rel),
+                        "INSERT INTO contacts (_id, userId, name, phone, email, relationship, canCall, canTrack) VALUES (?,?,?,?,?,?,1,1)",
+                        (cid, user["id"], body["name"], body["phone"], email, rel),
                     )
                     conn.commit()
-                    return self.send_json({"_id": cid, "userId": user["id"], "name": body["name"], "phone": body["phone"], "relationship": rel}, 201)
+                    return self.send_json({"_id": cid, "userId": user["id"], "name": body["name"], "phone": body["phone"], "email": email, "relationship": rel}, 201)
 
                 if path == "/api/sos":
                     lat = float(body.get("lat", 28.6139))
                     lng = float(body.get("lng", 77.2090))
                     address = body.get("address", "Live GPS Coordinates")
+                    inc_id = make_id("inc")
+                    host_hdr = self.headers.get("Host", f"localhost:{USER_PORT}")
+                    proto = self.headers.get("X-Forwarded-Proto", "https" if "railway.app" in host_hdr else "http")
+                    track_url = f"{proto}://{host_hdr}/track/{inc_id}"
                     contacts = conn.execute("SELECT * FROM contacts WHERE userId = ?", (user["id"],)).fetchall()
                     notified = []
                     for c in contacts:
                         res = send_twilio_sms_and_call(c["phone"], user["name"], lat, lng, address)
+                        email_sent = send_email_alert(c["email"] if "email" in c.keys() else "", user["name"], lat, lng, track_url)
                         notified.append({
                             "name": c["name"],
                             "phone": c["phone"],
+                            "email": c["email"] if "email" in c.keys() else "",
                             "relationship": c["relationship"],
-                            "delivered": res["smsDelivered"] or res["mode"] == "device-native",
+                            "delivered": res["smsDelivered"] or email_sent or res["mode"] == "device-native",
                             "callPlaced": res["callPlaced"],
+                            "emailSent": email_sent,
                             "mode": res["mode"],
                         })
-                    inc_id = make_id("inc")
                     ts = now_iso()
                     conn.execute(
                         "INSERT INTO incidents (_id, userId, userName, userPhone, timestamp, lat, lng, address, audioEvidence, status, contactsNotified) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
@@ -452,6 +539,7 @@ def make_handler(is_admin_port=False):
                         "incidentId": inc_id,
                         "incident": inc,
                         "mapsUrl": f"https://maps.google.com/?q={lat},{lng}",
+                        "trackUrl": track_url,
                     }, 201)
 
                 if path.startswith("/api/sos/") and path.endswith("/resolve"):

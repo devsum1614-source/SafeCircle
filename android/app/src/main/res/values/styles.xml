@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.SafeCircle" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:statusBarColor">#0f111a</item>
+        <item name="android:navigationBarColor">#0f111a</item>
+    </style>
+</resources>
