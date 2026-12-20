@@ -11,6 +11,8 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -48,3 +50,14 @@ jobs:
           name: SafeCircle-Android-APK
           path: SafeCircle.apk
           retention-days: 90
+
+      - name: Publish Direct Download Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete v1.0.0 --yes 2>/dev/null || true
+          git tag -f v1.0.0
+          git push -f origin v1.0.0
+          gh release create v1.0.0 SafeCircle.apk \
+            --title "SafeCircle Android App (v1.0.0)" \
+            --notes "Direct 1-click download for SafeCircle.apk"
