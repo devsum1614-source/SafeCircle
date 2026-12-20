@@ -30,6 +30,7 @@ jobs:
       - name: Build SafeCircle APK
         working-directory: android
         run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod +x gradlew
           set -o pipefail
           ./gradlew assembleDebug --no-daemon 2>&1 | tee build.log || {
