@@ -54,7 +54,8 @@ window.addEventListener('beforeinstallprompt', (e) => {
 fetch('/api/health')
   .then((r) => r.json())
   .then((d) => {
-    if (d.lanUrl) state.lanUrl = d.lanUrl;
+    const isLocal = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+    state.lanUrl = isLocal && d.lanUrl ? d.lanUrl : window.location.origin;
   })
   .catch(() => {});
 
