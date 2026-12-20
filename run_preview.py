@@ -17,7 +17,9 @@ import threading
 from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
+from urllib.request import Request, urlopen
+from xml.sax.saxutils import escape as xml_escape
 
 USER_PORT = int(os.environ.get("PORT", "3000"))
 ADMIN_PORT = int(os.environ.get("ADMIN_PORT", "4000"))
@@ -72,6 +74,55 @@ def get_lan_ip():
         return ip
     except Exception:
         return "127.0.0.1"
+
+
+def send_twilio_sms_and_call(to_phone: str, user_name: str, lat: float, lng: float, address: str):
+    """Send real SMS + automated Voice Call via Twilio REST API if env vars are set."""
+    sid = os.environ.get("TWILIO_SID", "").strip()
+    token = os.environ.get("TWILIO_TOKEN", "").strip()
+    from_phone = os.environ.get("TWILIO_PHONE", "").strip()
+    if not (sid and token and from_phone):
+        return {"smsDelivered": False, "callPlaced": False, "mode": "device-native"}
+
+    auth = base64.b64encode(f"{sid}:{token}".encode()).decode()
+    headers = {"Authorization": f"Basic {auth}", "Content-Type": "application/x-www-form-urlencoded"}
+    maps_url = f"https://maps.google.com/?q={lat},{lng}"
+    sms_body = f"🚨 SOS EMERGENCY! {user_name} needs help immediately. Live location ({address}): {maps_url}"
+
+    sms_ok = False
+    call_ok = False
+    try:
+        req = Request(
+            f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Messages.json",
+            data=urlencode({"From": from_phone, "To": to_phone, "Body": sms_body}).encode(),
+            headers=headers,
+            method="POST",
+        )
+        with urlopen(req, timeout=8) as resp:
+            sms_ok = 200 <= resp.status < 300
+    except Exception as e:
+        print(f"[Twilio SMS Error] {to_phone}: {e}")
+
+    try:
+        safe_name = xml_escape(user_name)
+        twiml = (
+            f"<Response><Say voice='alice' loop='2'>"
+            f"Emergency SOS Alert from SafeCircle. {safe_name} has triggered an emergency SOS and needs help immediately. "
+            f"Please check your text messages for their live GPS location link right now."
+            f"</Say></Response>"
+        )
+        req = Request(
+            f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Calls.json",
+            data=urlencode({"From": from_phone, "To": to_phone, "Twiml": twiml}).encode(),
+            headers=headers,
+            method="POST",
+        )
+        with urlopen(req, timeout=8) as resp:
+            call_ok = 200 <= resp.status < 300
+    except Exception as e:
+        print(f"[Twilio Call Error] {to_phone}: {e}")
+
+    return {"smsDelivered": sms_ok, "callPlaced": call_ok, "mode": "twilio"}
 
 
 def get_db():
@@ -377,7 +428,17 @@ def make_handler(is_admin_port=False):
                     lng = float(body.get("lng", 77.2090))
                     address = body.get("address", "Live GPS Coordinates")
                     contacts = conn.execute("SELECT * FROM contacts WHERE userId = ?", (user["id"],)).fetchall()
-                    notified = [{"name": c["name"], "phone": c["phone"], "delivered": True, "mode": "ready"} for c in contacts]
+                    notified = []
+                    for c in contacts:
+                        res = send_twilio_sms_and_call(c["phone"], user["name"], lat, lng, address)
+                        notified.append({
+                            "name": c["name"],
+                            "phone": c["phone"],
+                            "relationship": c["relationship"],
+                            "delivered": res["smsDelivered"] or res["mode"] == "device-native",
+                            "callPlaced": res["callPlaced"],
+                            "mode": res["mode"],
+                        })
                     inc_id = make_id("inc")
                     ts = now_iso()
                     conn.execute(
@@ -386,7 +447,12 @@ def make_handler(is_admin_port=False):
                     )
                     conn.commit()
                     inc = row_to_incident(conn.execute("SELECT * FROM incidents WHERE _id = ?", (inc_id,)).fetchone())
-                    return self.send_json({"success": True, "incidentId": inc_id, "incident": inc}, 201)
+                    return self.send_json({
+                        "success": True,
+                        "incidentId": inc_id,
+                        "incident": inc,
+                        "mapsUrl": f"https://maps.google.com/?q={lat},{lng}",
+                    }, 201)
 
                 if path.startswith("/api/sos/") and path.endswith("/resolve"):
                     inc_id = path.split("/")[3]
