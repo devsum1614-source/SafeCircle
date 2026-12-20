@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+backend/node_modules/
+
+# Environment & Secrets
+.env
+backend/.env
+*.pem
+
+# Local SQLite database
+safecircle.db
+*.db-journal
+
+# Python & Expo caches
+__pycache__/
+*.pyc
+.expo/
+.expo-shared/
+dist/
+build/
+
+# OS files
+.DS_Store
+Thumbs.db

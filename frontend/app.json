@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "SafeCircle",
+    "slug": "safecircle-sos",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "SafeCircle needs your GPS location to alert trusted contacts during an emergency.",
+        "NSMicrophoneUsageDescription": "SafeCircle records short audio evidence when you trigger an SOS alert."
+      }
+    },
+    "android": {
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "RECORD_AUDIO",
+        "VIBRATE"
+      ]
+    }
+  }
+}

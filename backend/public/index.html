@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f111a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SafeCircle" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <title>SafeCircle — Women Safety SOS App</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Auth View -->
+  <div id="auth-screen" class="auth-shell">
+    <div class="auth-card">
+      <div class="brand-header" style="justify-content:space-between;">
+        <div style="display:flex;align-items:center;gap:14px;">
+          <div class="brand-badge">🛡️</div>
+          <div>
+            <h1>SafeCircle</h1>
+            <p class="muted">Women Safety SOS &amp; Trusted Circle</p>
+          </div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-xs theme-toggle-btn" aria-label="Toggle light or dark mode">☀️ Light</button>
+      </div>
+
+      <div class="tab-bar">
+        <button class="tab-btn active" data-auth-tab="register">Create Account</button>
+        <button class="tab-btn" data-auth-tab="login">Sign In</button>
+        <button class="tab-btn" data-auth-tab="admin">Admin Login</button>
+      </div>
+
+      <form id="register-form" class="auth-form">
+        <label>
+          Full Name
+          <input type="text" id="reg-name" placeholder="Your full name" required />
+        </label>
+        <label>
+          Phone Number
+          <input type="tel" id="reg-phone" placeholder="+91 98765 43210" required />
+        </label>
+        <label>
+          Email (optional)
+          <input type="email" id="reg-email" placeholder="you@example.com" />
+        </label>
+        <label>
+          Password
+          <input type="password" id="reg-password" placeholder="Create a password" required />
+        </label>
+        <button type="submit" class="btn btn-primary full">Get Started</button>
+      </form>
+
+      <form id="login-form" class="auth-form hidden">
+        <label>
+          Phone Number
+          <input type="tel" id="login-phone" placeholder="+91..." required />
+        </label>
+        <label>
+          Password
+          <input type="password" id="login-password" placeholder="Enter password" required />
+        </label>
+        <button type="submit" class="btn btn-primary full">Sign In</button>
+      </form>
+
+      <form id="admin-login-form" class="auth-form hidden">
+        <label>
+          Admin Number
+          <input type="tel" id="admin-login-phone" placeholder="Enter admin number" required />
+        </label>
+        <label>
+          Admin Password
+          <input type="password" id="admin-login-password" placeholder="Enter admin password" required />
+        </label>
+        <button type="submit" class="btn btn-primary full">Sign In as Admin</button>
+      </form>
+
+      <div class="install-strip">
+        <button type="button" id="auth-install-btn" class="btn btn-ghost full">📲 Install App on Your Phone</button>
+      </div>
+
+      <p id="auth-error" class="error-text hidden"></p>
+    </div>
+  </div>
+
+  <!-- App Shell -->
+  <div id="app-screen" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="logo-dot">🛡️</span>
+        <div>
+          <strong>SafeCircle</strong>
+          <span id="role-pill" class="pill">USER</span>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <button type="button" class="btn btn-ghost btn-xs theme-toggle-btn" aria-label="Toggle light or dark mode">☀️ Light</button>
+        <button id="install-app-btn" class="btn btn-primary btn-xs">📲 Install</button>
+        <span id="user-greeting" class="muted hide-xs"></span>
+        <button id="logout-btn" class="btn btn-ghost btn-xs">Sign Out</button>
+      </div>
+    </header>
+
+    <!-- Broadcast Banner -->
+    <div id="broadcast-banner" class="broadcast-banner hidden"></div>
+
+    <main class="container">
+      <!-- USER VIEW -->
+      <div id="user-view" class="view-group hidden">
+        <nav class="subnav" aria-label="Primary navigation">
+          <button class="nav-pill active" data-panel="sos">🚨 SOS</button>
+          <button class="nav-pill" data-panel="contacts">👥 Contacts</button>
+          <button class="nav-pill" data-panel="tools">📞 Tools</button>
+          <button class="nav-pill" data-panel="history">📋 Log</button>
+        </nav>
+
+        <!-- Panel: SOS -->
+        <section id="panel-sos" class="panel">
+          <div class="sos-hero card">
+            <div class="sos-status-row">
+              <span class="live-dot"></span>
+              <span id="gps-status">Locating GPS...</span>
+              <button id="refresh-gps-btn" class="btn btn-ghost btn-xs">Refresh</button>
+            </div>
+
+            <button id="sos-trigger-btn" class="sos-circle" aria-label="Trigger SOS">
+              <span class="sos-label">SOS</span>
+              <span class="sos-sub">TAP FOR HELP</span>
+            </button>
+
+            <div id="sos-countdown-box" class="countdown-box hidden">
+              <p>Auto-sending SOS in <strong id="sos-countdown-num">5</strong>s...</p>
+              <div class="row-gap">
+                <button id="sos-send-now-btn" class="btn btn-danger">Send Now</button>
+                <button id="sos-cancel-btn" class="btn btn-ghost">Cancel</button>
+              </div>
+            </div>
+
+            <div class="sos-options">
+              <label class="toggle">
+                <input type="checkbox" id="opt-siren" checked />
+                <span>🔊 Panic Siren</span>
+              </label>
+              <label class="toggle">
+                <input type="checkbox" id="opt-audio" checked />
+                <span>🎙️ Record 10s Audio</span>
+              </label>
+              <button id="stop-siren-btn" class="btn btn-warning btn-sm hidden">🔇 Stop Siren</button>
+            </div>
+
+            <div id="audio-evidence-box" class="audio-box hidden"></div>
+            <div id="sos-result-banner" class="alert-box hidden"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>📍 Live Location Sharing</h3>
+              <span id="share-badge" class="pill muted-pill">OFF</span>
+            </div>
+            <p class="muted">Share your real-time GPS link with your trusted circle during commutes or late-night walks.</p>
+            <div class="row-gap wrap">
+              <select id="share-duration" class="select-sm">
+                <option value="15">15 minutes</option>
+                <option value="30" selected>30 minutes</option>
+                <option value="60">1 hour</option>
+              </select>
+              <button id="toggle-share-btn" class="btn btn-primary">Start Live Sharing</button>
+            </div>
+            <p id="share-info" class="small-note muted hidden"></p>
+          </div>
+        </section>
+
+        <!-- Panel: Contacts -->
+        <section id="panel-contacts" class="panel hidden">
+          <div class="card">
+            <h3>Add Trusted Contact</h3>
+            <form id="contact-form" class="grid-form">
+              <input type="text" id="contact-name" placeholder="Name (e.g. Mom)" required />
+              <input type="tel" id="contact-phone" placeholder="Phone (+91...)" required />
+              <input type="text" id="contact-rel" placeholder="Relation (Mom, Friend)" />
+              <button type="submit" class="btn btn-primary">+ Add Contact</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>Your Trusted Circle</h3>
+              <span id="contact-count-pill" class="pill">0 contacts</span>
+            </div>
+            <div id="contacts-list" class="stack"></div>
+          </div>
+        </section>
+
+        <!-- Panel: Fake Call & Safe Route -->
+        <section id="panel-tools" class="panel hidden">
+          <div id="custom-features-card" class="card hidden" style="margin-bottom:16px;">
+            <div class="card-header">
+              <h3>✨ Safety Features &amp; Helplines</h3>
+              <span id="custom-features-count" class="pill">0</span>
+            </div>
+            <div id="custom-features-list" class="stack"></div>
+          </div>
+
+          <div class="two-col">
+            <div class="card">
+              <h3>📞 Fake Call Escape</h3>
+              <p class="muted">Schedule a realistic incoming call to discreetly exit uncomfortable situations.</p>
+              <div class="stack">
+                <label>
+                  Caller Name
+                  <input type="text" id="fake-caller-name" value="Mom" />
+                </label>
+                <label>
+                  Delay
+                  <select id="fake-call-delay">
+                    <option value="3">In 3 seconds</option>
+                    <option value="10">In 10 seconds</option>
+                    <option value="30">In 30 seconds</option>
+                    <option value="60">In 1 minute</option>
+                  </select>
+                </label>
+                <button id="schedule-fake-call-btn" class="btn btn-primary">Schedule Fake Call</button>
+                <p id="fake-call-status" class="small-note muted"></p>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>🗺️ Safe Route Planner</h3>
+              <p class="muted">Open walking directions prioritizing well-lit main avenues and transit hubs.</p>
+              <div class="stack">
+                <label>
+                  Destination
+                  <input type="text" id="route-dest" placeholder="Enter destination address" />
+                </label>
+                <button id="plan-route-btn" class="btn btn-primary">Find Safe Routes</button>
+                <div id="route-results" class="stack"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Panel: Incident Log -->
+        <section id="panel-history" class="panel hidden">
+          <div class="card">
+            <div class="card-header">
+              <h3>📋 SOS Incident Log</h3>
+              <button id="refresh-history-btn" class="btn btn-ghost btn-sm">Refresh</button>
+            </div>
+            <div id="user-incidents-list" class="stack"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ADMIN VIEW -->
+      <div id="admin-view" class="view-group hidden">
+        <div class="kpi-grid" id="admin-kpis"></div>
+
+        <div class="two-col">
+          <div class="card">
+            <h3>✨ Add New App Feature</h3>
+            <p class="muted">Publish a new safety tool, helpline, or resource live to all users.</p>
+            <form id="feature-form" class="stack">
+              <div class="row-gap">
+                <input type="text" id="feat-icon" value="🚨" maxlength="4" style="width:64px;text-align:center;" aria-label="Icon" />
+                <input type="text" id="feat-name" placeholder="Feature name (e.g. Women Helpline 1091)" style="flex:1;" required />
+              </div>
+              <select id="feat-type">
+                <option value="call">📞 Quick Dial Helpline (tel:)</option>
+                <option value="link">🔗 Open Resource Link (URL)</option>
+                <option value="sms">📩 Quick Emergency SMS</option>
+                <option value="tip">🛡️ Safety Info / Checklist Card</option>
+              </select>
+              <input type="text" id="feat-value" placeholder="Phone number, https:// link, or SMS text" required />
+              <textarea id="feat-desc" rows="2" placeholder="Short description shown to users"></textarea>
+              <button type="submit" class="btn btn-primary">+ Publish Feature</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>🧩 Active App Features</h3>
+              <button id="refresh-features-btn" class="btn btn-ghost btn-xs">Refresh</button>
+            </div>
+            <div id="admin-features-list" class="stack"></div>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="card">
+            <div class="card-header">
+              <h3>🚨 Live SOS Incidents</h3>
+              <button id="admin-refresh-btn" class="btn btn-ghost btn-sm">Refresh</button>
+            </div>
+            <div id="admin-incidents-list" class="stack"></div>
+          </div>
+
+          <div class="card">
+            <h3>📢 Broadcast Safety Alert</h3>
+            <p class="muted">Send a real-time safety advisory or emergency announcement to all users.</p>
+            <form id="announce-form" class="stack">
+              <input type="text" id="ann-title" placeholder="Alert title" required />
+              <textarea id="ann-message" rows="3" placeholder="Safety tip or emergency update..." required></textarea>
+              <select id="ann-severity">
+                <option value="info">Info / Safety Tip</option>
+                <option value="advisory">Advisory</option>
+                <option value="urgent">Urgent Emergency</option>
+              </select>
+              <button type="submit" class="btn btn-primary">Send Broadcast</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>👥 Registered Users &amp; Contact Oversight</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Phone</th>
+                  <th>Role</th>
+                  <th>Trusted Contacts</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="admin-users-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Install on Phone Modal -->
+  <div id="install-modal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="card-header">
+        <h3>📲 Install SafeCircle on Your Phone</h3>
+        <button id="close-install-modal" class="btn btn-ghost btn-xs">✕</button>
+      </div>
+      <p class="muted">Open this URL on your phone (connected to the same Wi-Fi):</p>
+      <div class="url-box" id="lan-url-display">Loading...</div>
+      <div class="install-steps">
+        <div><strong>Android (Chrome):</strong> Tap menu <strong>⋮</strong> → <strong>Add to Home screen / Install app</strong>.</div>
+        <div><strong>iPhone (Safari):</strong> Tap Share <strong>⬆️</strong> → <strong>Add to Home Screen</strong>.</div>
+      </div>
+      <button id="native-install-trigger" class="btn btn-primary full hidden" style="margin-top:14px;">Install SafeCircle Now</button>
+    </div>
+  </div>
+
+  <!-- Fake Call Overlay -->
+  <div id="fake-call-overlay" class="call-overlay hidden">
+    <div class="call-card">
+      <div class="call-avatar">📱</div>
+      <h2 id="call-caller-display">Mom</h2>
+      <p id="call-state-text" class="muted">Incoming call...</p>
+      <div class="call-buttons">
+        <button id="call-decline-btn" class="call-btn decline">Decline</button>
+        <button id="call-accept-btn" class="call-btn accept">Answer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
