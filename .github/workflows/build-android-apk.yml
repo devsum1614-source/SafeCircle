@@ -42,13 +42,13 @@ jobs:
           }
 
       - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk SafeCircle.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk safeCircle.apk
 
-      - name: Upload SafeCircle.apk
+      - name: Upload safeCircle.apk
         uses: actions/upload-artifact@v4
         with:
-          name: SafeCircle-Android-APK
-          path: SafeCircle.apk
+          name: safeCircle-Android-APK
+          path: safeCircle.apk
           retention-days: 90
 
       - name: Publish Direct Download Release
@@ -58,6 +58,6 @@ jobs:
           gh release delete v1.0.0 --yes 2>/dev/null || true
           git tag -f v1.0.0
           git push -f origin v1.0.0
-          gh release create v1.0.0 SafeCircle.apk \
-            --title "SafeCircle Android App (v1.0.0)" \
-            --notes "Direct 1-click download for SafeCircle.apk"
+          gh release create v1.0.0 safeCircle.apk \
+            --title "safeCircle Android App (v1.0.0)" \
+            --notes "Direct 1-click download for safeCircle.apk"

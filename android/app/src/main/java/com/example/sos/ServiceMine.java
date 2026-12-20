@@ -164,7 +164,7 @@ public class ServiceMine extends Service implements SensorEventListener {
                 m.createNotificationChannel(channel);
 
                 Notification notification = new Notification.Builder(this, "MYID")
-                        .setContentTitle("You are protected")
+                        .setContentTitle("safeCircle — You are protected")
                         .setContentText("We are there for you")
                         .setSmallIcon(R.drawable.siren)
                         .setContentIntent(pendingIntent)
