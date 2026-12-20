@@ -34,7 +34,14 @@ jobs:
 
       - name: Build SafeCircle APK
         working-directory: android
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          gradle --version
+          set -o pipefail
+          gradle assembleDebug --no-daemon 2>&1 | tee build.log || {
+            ERR=$(grep -E "FAILURE:|> |error:|Exception" build.log | head -n 20 | tr '\n' ' ')
+            echo "::error::Gradle failed: $ERR"
+            exit 1
+          }
 
       - name: Rename APK
         run: cp android/app/build/outputs/apk/debug/app-debug.apk SafeCircle.apk
