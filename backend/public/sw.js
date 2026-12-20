@@ -1,4 +1,4 @@
-const CACHE_NAME = 'safecircle-v4';
+const CACHE_NAME = 'safecircle-v5';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

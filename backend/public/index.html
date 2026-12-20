@@ -128,38 +128,9 @@
 
             <button id="sos-trigger-btn" class="sos-circle" aria-label="Trigger SOS">
               <span class="sos-label">SOS</span>
-              <span class="sos-sub">TAP FOR HELP</span>
+              <span class="sos-sub">TAP TO CALL &amp; ALERT</span>
             </button>
 
-            <div id="sos-countdown-box" class="countdown-box hidden">
-              <p>Auto-sending SOS in <strong id="sos-countdown-num">5</strong>s...</p>
-              <div class="row-gap">
-                <button id="sos-send-now-btn" class="btn btn-danger">Send Now</button>
-                <button id="sos-cancel-btn" class="btn btn-ghost">Cancel</button>
-              </div>
-            </div>
-
-            <div class="sos-options">
-              <label class="toggle">
-                <input type="checkbox" id="opt-instant" checked />
-                <span>⚡ Instant 1-Tap</span>
-              </label>
-              <label class="toggle">
-                <input type="checkbox" id="opt-autocall" checked />
-                <span>📞 Auto-Call Contact</span>
-              </label>
-              <label class="toggle">
-                <input type="checkbox" id="opt-siren" checked />
-                <span>🔊 Panic Siren</span>
-              </label>
-              <label class="toggle">
-                <input type="checkbox" id="opt-audio" checked />
-                <span>🎙️ Record 10s Audio</span>
-              </label>
-              <button id="stop-siren-btn" class="btn btn-warning btn-sm hidden">🔇 Stop Siren</button>
-            </div>
-
-            <div id="audio-evidence-box" class="audio-box hidden"></div>
             <div id="sos-result-banner" class="alert-box hidden"></div>
           </div>
 

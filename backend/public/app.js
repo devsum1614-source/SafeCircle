@@ -308,174 +308,134 @@ document.querySelectorAll('[data-panel]').forEach((btn) => {
   });
 });
 
-// --- SOS Flow ---
+// --- 1-Button Direct-Call SOS Flow ---
 $('sos-trigger-btn').addEventListener('click', () => {
-  if (state.countdownTimer) return;
-  if (navigator.vibrate) navigator.vibrate(200);
-  // Instant 1-tap SOS when enabled
-  if ($('opt-instant')?.checked) {
-    dispatchSOS();
-    return;
-  }
-  let secs = 5;
-  $('sos-countdown-num').textContent = secs;
-  $('sos-countdown-box').classList.remove('hidden');
-  state.countdownTimer = setInterval(() => {
-    secs -= 1;
-    $('sos-countdown-num').textContent = secs;
-    if (secs <= 0) {
-      clearInterval(state.countdownTimer);
-      state.countdownTimer = null;
-      dispatchSOS();
-    }
-  }, 1000);
+  if (navigator.vibrate) navigator.vibrate([250, 100, 250]);
+  dispatchDirectSOS();
 });
 
-$('sos-cancel-btn').addEventListener('click', () => {
-  clearInterval(state.countdownTimer);
-  state.countdownTimer = null;
-  $('sos-countdown-box').classList.add('hidden');
-  showToast('SOS cancelled');
-});
-
-$('sos-send-now-btn').addEventListener('click', () => {
-  clearInterval(state.countdownTimer);
-  state.countdownTimer = null;
-  dispatchSOS();
-});
-
-$('stop-siren-btn').addEventListener('click', stopSiren);
 $('refresh-gps-btn').addEventListener('click', fetchGPS);
 
 function cleanPhoneForWhatsApp(phone = '') {
   return String(phone).replace(/[^0-9]/g, '');
 }
 
-async function dispatchSOS() {
-  $('sos-countdown-box').classList.add('hidden');
-  if ($('opt-siren').checked) startSiren();
-  if ($('opt-audio').checked) recordAudioEvidence();
+function triggerDirectPhoneCall(phone) {
+  const a = document.createElement('a');
+  a.href = `tel:${encodeURIComponent(phone)}`;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
 
-  // Refresh GPS quickly if possible before sending
-  if (navigator.geolocation) {
-    await new Promise((resolve) => {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          state.location = {
-            lat: Number(pos.coords.latitude.toFixed(5)),
-            lng: Number(pos.coords.longitude.toFixed(5)),
-            address: `GPS (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`
-          };
-          $('gps-status').textContent = `GPS Live: ${state.location.lat}, ${state.location.lng}`;
-          resolve();
-        },
-        () => resolve(),
-        { enableHighAccuracy: true, timeout: 2500 }
-      );
-    });
+function dispatchDirectSOS() {
+  const contacts = state.contacts || [];
+  const phoneList = contacts.map(c => c.phone);
+  const primaryContact = contacts[0] || null;
+  const targetPhone = primaryContact ? primaryContact.phone : '112';
+  const targetName = primaryContact ? primaryContact.name : 'Emergency 112';
+
+  const mapsUrl = `https://maps.google.com/?q=${state.location.lat},${state.location.lng}`;
+  const rawMsg = `🚨 SOS EMERGENCY! ${state.user?.name || 'SafeCircle User'} needs help IMMEDIATELY!\nLive GPS Location: ${mapsUrl}`;
+
+  // 1. SYNCHRONOUS direct call (and silent SMS to all contacts inside Android APK)
+  let nativeSent = false;
+  if (window.AndroidSOS && typeof window.AndroidSOS.sendSmsAndCall === 'function') {
+    try {
+      window.AndroidSOS.sendSmsAndCall(JSON.stringify(phoneList), targetPhone, rawMsg);
+      nativeSent = true;
+    } catch (e) {
+      console.warn('AndroidSOS bridge error:', e);
+    }
+  }
+  if (!nativeSent) {
+    triggerDirectPhoneCall(targetPhone);
   }
 
-  try {
-    const res = await api('/api/sos', {
-      method: 'POST',
-      body: JSON.stringify({
-        lat: state.location.lat,
-        lng: state.location.lng,
-        address: state.location.address,
-        audioEvidence: $('opt-audio').checked ? 'local-device-audio' : ''
-      })
-    });
-    const notified = res.incident?.contactsNotified || [];
-    const mapsUrl = res.mapsUrl || `https://maps.google.com/?q=${state.location.lat},${state.location.lng}`;
-    const trackUrl = res.trackUrl || mapsUrl;
-    const rawMsg = `🚨 SOS EMERGENCY! ${state.user.name} needs help IMMEDIATELY!\nGoogle Maps: ${mapsUrl}\nLive Tracker: ${trackUrl}`;
-    const smsBody = encodeURIComponent(rawMsg);
-    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-    const sep = isIOS ? '&' : '?';
-    const phoneList = notified.map(c => c.phone);
-    const allPhones = phoneList.join(',');
-    const smsAllHref = allPhones ? `sms:${allPhones}${sep}body=${smsBody}` : `sms:${sep}body=${smsBody}`;
+  // 2. Log SOS on server in background (keepalive survives app switch to Phone dialer)
+  const payload = JSON.stringify({
+    lat: state.location.lat,
+    lng: state.location.lng,
+    address: state.location.address,
+    audioEvidence: ''
+  });
 
-    // Native Android APK bridge: silently sends SMS to ALL contacts & dials #1 contact immediately!
-    let nativeSent = false;
-    if (window.AndroidSOS && typeof window.AndroidSOS.sendSmsAndCall === 'function') {
-      try {
-        window.AndroidSOS.sendSmsAndCall(
-          JSON.stringify(phoneList),
-          $('opt-autocall')?.checked && phoneList[0] ? phoneList[0] : '',
-          rawMsg
-        );
-        nativeSent = true;
-      } catch (e) {
-        console.warn('AndroidSOS bridge error:', e);
-      }
-    }
+  fetch('/api/sos', {
+    method: 'POST',
+    keepalive: true,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(state.token ? { Authorization: `Bearer ${state.token}` } : {})
+    },
+    body: payload
+  })
+    .then(r => r.json())
+    .then((res) => {
+      const notified = res.incident?.contactsNotified || contacts;
+      const trackUrl = res.trackUrl || mapsUrl;
+      const fullMsg = `🚨 SOS EMERGENCY! ${state.user?.name || 'SafeCircle User'} needs help IMMEDIATELY!\nGoogle Maps: ${mapsUrl}\nLive Tracker: ${trackUrl}`;
+      const smsBody = encodeURIComponent(fullMsg);
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+      const sep = isIOS ? '&' : '?';
+      const allPhones = notified.map(c => c.phone).join(',');
+      const smsAllHref = allPhones ? `sms:${allPhones}${sep}body=${smsBody}` : `sms:${sep}body=${smsBody}`;
 
-    const contactsHtml = notified.length
-      ? notified.map((c, idx) => {
-          const waNum = cleanPhoneForWhatsApp(c.phone);
-          const waHref = `https://wa.me/${waNum}?text=${smsBody}`;
-          const statusTag = nativeSent
-            ? (idx === 0 && $('opt-autocall')?.checked ? 'SMS Sent + Calling' : 'SMS Sent')
-            : c.emailSent
-              ? 'Email Sent'
-              : c.mode === 'twilio'
-                ? (c.callPlaced ? 'SMS + Call Sent' : 'SMS Sent')
-                : (idx === 0 ? 'Primary Contact' : 'Ready');
-          return `
-            <div class="item-card" style="margin-top:8px;">
-              <div>
-                <strong>${escapeHtml(c.name)}</strong>
-                <span class="pill" style="margin-left:6px;">${statusTag}</span>
-                <div class="muted" style="font-size:0.82rem;">${escapeHtml(c.phone)}${c.email ? ` • ${escapeHtml(c.email)}` : ''}</div>
+      const contactsHtml = notified.length
+        ? notified.map((c, idx) => {
+            const waNum = cleanPhoneForWhatsApp(c.phone);
+            const waHref = `https://wa.me/${waNum}?text=${smsBody}`;
+            const statusTag = nativeSent
+              ? (idx === 0 ? 'SMS Sent + Calling' : 'SMS Sent')
+              : c.emailSent
+                ? 'Email Sent'
+                : (idx === 0 ? 'Calling Now' : 'Ready');
+            return `
+              <div class="item-card" style="margin-top:8px;">
+                <div>
+                  <strong>${escapeHtml(c.name)}</strong>
+                  <span class="pill" style="margin-left:6px;">${statusTag}</span>
+                  <div class="muted" style="font-size:0.82rem;">${escapeHtml(c.phone)}</div>
+                </div>
+                <div class="row-gap">
+                  <a class="btn btn-success btn-xs" href="tel:${encodeURIComponent(c.phone)}">📞 Call</a>
+                  <a class="btn btn-primary btn-xs" href="${waHref}" target="_blank" rel="noopener">💬 WhatsApp</a>
+                </div>
               </div>
-              <div class="row-gap">
-                <a class="btn btn-success btn-xs" href="tel:${encodeURIComponent(c.phone)}">📞 Call</a>
-                <a class="btn btn-primary btn-xs" href="${waHref}" target="_blank" rel="noopener">💬 WhatsApp</a>
-              </div>
+            `;
+          }).join('')
+        : `
+          <div class="item-card" style="margin-top:8px;">
+            <div>
+              <strong>Calling Emergency 112</strong>
+              <div class="muted" style="font-size:0.82rem;">Add family &amp; friends in the Contacts tab so SOS calls &amp; texts them directly.</div>
             </div>
-          `;
-        }).join('')
-      : `
-        <div class="item-card" style="margin-top:8px;">
-          <div>
-            <strong>No trusted contacts added yet</strong>
-            <div class="muted" style="font-size:0.82rem;">Add family &amp; friends in the Contacts tab, or call emergency services now.</div>
+            <a class="btn btn-danger btn-xs" href="tel:112">📞 Call 112</a>
           </div>
-          <a class="btn btn-danger btn-xs" href="tel:112">📞 Call 112</a>
+        `;
+
+      $('sos-result-banner').innerHTML = `
+        <strong>🚨 SOS ACTIVE — Calling ${escapeHtml(targetName)}</strong><br/>
+        Live GPS: <a href="${mapsUrl}" target="_blank" style="color:var(--success);">${state.location.lat}, ${state.location.lng}</a> •
+        <a href="${trackUrl}" target="_blank" style="color:var(--link);">Live Tracker</a>
+        <div class="row-gap wrap" style="margin-top:10px;">
+          <a class="btn btn-danger btn-sm" href="${smsAllHref}">📩 Send Location SMS to ALL (${notified.length})</a>
+          <a class="btn btn-success btn-sm" href="tel:${encodeURIComponent(targetPhone)}">📞 Call ${escapeHtml(targetName)}</a>
+          <button type="button" class="btn btn-ghost btn-sm" id="copy-sos-msg-btn">📋 Copy Location</button>
         </div>
+        <div style="margin-top:10px;">${contactsHtml}</div>
       `;
+      $('sos-result-banner').classList.remove('hidden');
 
-    $('sos-result-banner').innerHTML = `
-      <strong>🚨 SOS ACTIVE — ${nativeSent ? 'SMS Sent to ALL & Calling Primary Contact!' : `Location Ready for All Contacts (${notified.length})`}</strong><br/>
-      Live GPS: <a href="${mapsUrl}" target="_blank" style="color:var(--success);">${state.location.lat}, ${state.location.lng}</a> •
-      <a href="${trackUrl}" target="_blank" style="color:var(--link);">Live Tracker Link</a>
-      <div class="row-gap wrap" style="margin-top:10px;">
-        <a id="sos-sms-all-btn" class="btn btn-danger btn-sm" href="${smsAllHref}">📩 Send Location SMS to ALL (${notified.length})</a>
-        ${notified[0] ? `<a id="sos-call-primary-btn" class="btn btn-success btn-sm" href="tel:${encodeURIComponent(notified[0].phone)}">📞 Call ${escapeHtml(notified[0].name)} Now</a>` : `<a class="btn btn-success btn-sm" href="tel:112">📞 Call 112</a>`}
-        <button type="button" class="btn btn-ghost btn-sm" id="copy-sos-msg-btn">📋 Copy Location</button>
-      </div>
-      <div style="margin-top:10px;">${contactsHtml}</div>
-    `;
-    $('sos-result-banner').classList.remove('hidden');
+      $('copy-sos-msg-btn')?.addEventListener('click', () => {
+        navigator.clipboard?.writeText(fullMsg);
+        showToast('Emergency location copied!');
+      });
 
-    $('copy-sos-msg-btn')?.addEventListener('click', () => {
-      navigator.clipboard?.writeText(rawMsg);
-      showToast('Emergency location message copied!');
-    });
-
-    // In regular mobile browser (not Android APK), open phone dialer for primary contact
-    if (!nativeSent && $('opt-autocall')?.checked && notified[0]) {
-      setTimeout(() => {
-        window.location.href = `tel:${encodeURIComponent(notified[0].phone)}`;
-      }, 350);
-    }
-
-    showToast(`SOS Active! Ready to call & message ${notified.length} contact(s).`);
-    loadUserHistory();
-  } catch (err) {
-    showToast(`SOS Error: ${err.message}`);
-  }
+      showToast(`Calling ${targetName} & sending live location!`);
+      loadUserHistory();
+    })
+    .catch((err) => showToast(`SOS Error: ${err.message}`));
 }
 
 // --- Live Location Sharing ---
